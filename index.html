@@ -5,149 +5,133 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>驗票機（示意）</title>
 <style>
-:root{--purple:#615ea8;--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Helvetica Neue",Arial,sans-serif;--u:clamp(10px,2.4vmin,22px)}
+:root{--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Helvetica Neue",Arial,sans-serif}
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;overflow:hidden;background:#0b0b0f;color:#fff;font-family:var(--font);-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;overflow:hidden;color:#fff;font-family:var(--font);background:#1f7ae0;transition:background .15s;
+  -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body[data-state="ok"]{background:#2fae5a}
+body[data-state="bad"]{background:#d7372b}
 [hidden]{display:none!important}
 
-/* 機身 */
-.device{height:100dvh;display:grid;grid-template-rows:auto 1fr auto;gap:calc(var(--u) * .7);
-  padding:max(env(safe-area-inset-top),var(--u)) max(env(safe-area-inset-right),var(--u)) max(env(safe-area-inset-bottom),var(--u)) max(env(safe-area-inset-left),var(--u));
-  background:linear-gradient(160deg,#363640,#18181d 60%,#0f0f13)}
-.top{display:flex;align-items:center;gap:var(--u)}
-.route{display:flex;align-items:baseline;gap:8px;padding:4px 16px;background:var(--purple);border:3px solid #000;border-radius:14px}
-.route small{font-size:clamp(11px,1.9vmin,16px);font-weight:700;letter-spacing:.1em}
-.route b{font-size:clamp(30px,7vmin,64px);font-weight:900;line-height:1.1}
-.dest{flex:1;min-width:0}
-.dest b{display:block;font-size:clamp(18px,3.6vmin,34px);font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dest small{font-size:clamp(11px,1.9vmin,16px);font-weight:700;letter-spacing:.1em;opacity:.7}
-.mode{padding:8px 20px;border:3px solid #fff;border-radius:999px;background:transparent;color:#fff;font:900 clamp(16px,2.8vmin,26px) var(--font);letter-spacing:.1em;cursor:pointer;touch-action:manipulation}
-body[data-mode="alight"] .mode{background:#fff;color:#111}
-.clock{text-align:right;font-variant-numeric:tabular-nums}
-.clock b{display:block;font-size:clamp(22px,5vmin,46px);line-height:1.1}
-.clock small{font-size:clamp(11px,1.9vmin,16px);font-weight:700;opacity:.7}
+/* 整個畫面就是這塊螢幕：藍色邊框 + 黑色 LCD */
+.frame{height:100dvh;padding:max(env(safe-area-inset-top),1.6vmin) max(env(safe-area-inset-right),1.6vmin) max(env(safe-area-inset-bottom),1.6vmin) max(env(safe-area-inset-left),1.6vmin)}
+.lcd{height:100%;font-size:min(calc(100vw / 22.5),calc(100dvh / 12.5));display:grid;grid-template-rows:auto 1fr auto;padding:.55em .9em;
+  border-radius:.6em;background:#050608;box-shadow:inset 0 0 1.6em #000}
+.top,.bot{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums}
+.top{font-size:1.15em;font-weight:800;gap:.6em}
+#stop{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tag{flex:none}
+#tag{padding:.05em .6em;border-radius:.2em;background:#6be25f;color:#0a2b0a;font-size:.9em;font-weight:900}
+body[data-state="bad"] #tag{background:#ff5a4a;color:#fff}
+.bot{font-size:1.05em;font-weight:800}
+.mid{display:grid;align-content:center;justify-items:center;gap:.3em;min-width:0;text-align:center}
+#l1{font-size:2.3em;font-weight:900;line-height:1.15;letter-spacing:.04em;white-space:nowrap;color:#dcecff;text-shadow:0 0 .5em rgba(70,150,255,.75)}
+#l1.long{font-size:1.75em}
+#l2{font-size:1.1em;font-weight:800;color:#4dff62}
+#l3{min-height:1.3em;font-size:1.1em;font-weight:800}
+body[data-state="bad"] #l1{color:#ff8a7e;text-shadow:0 0 .5em rgba(255,70,50,.7)}
+body[data-state="bad"] #l2{color:#ffb4ab}
 
-/* 螢幕（LCD） */
-.lcd{position:relative;display:grid;place-items:center;text-align:center;overflow:hidden;
-  border:clamp(5px,1vmin,9px) solid #000;border-radius:clamp(18px,3.6vmin,34px);
-  box-shadow:0 0 0 3px #4b4b56,inset 0 0 60px rgba(0,0,0,.55);
-  background:radial-gradient(circle at 50% 35%,#252d63,#0b0e1f 72%);transition:background .15s}
-.lcd::before,.lcd::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:5}
-.lcd::before{background:linear-gradient(115deg,rgba(255,255,255,.10),transparent 30%)}
-.lcd::after{background:repeating-linear-gradient(0deg,rgba(255,255,255,.035) 0 1px,transparent 1px 3px)}
-body[data-state="ok"] .lcd{background:linear-gradient(160deg,#82d4b1,#4fae86);color:#111}
-body[data-state="bad"] .lcd{background:linear-gradient(160deg,#e5483a,#a9261c)}
+/* 開始遮罩（需要點一下才能啟用聲音與鏡頭） */
+.cover{position:fixed;inset:0;z-index:20;display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(0,0,0,.78);text-align:center}
+#start{padding:.9em 2em;border:3px solid #fff;border-radius:999px;background:#1f7ae0;color:#fff;font:900 clamp(18px,3.2vmin,30px) var(--font);letter-spacing:.1em;cursor:pointer}
+.cover p{margin:0;font-size:clamp(13px,2vmin,18px);font-weight:700;opacity:.8}
+#camMsg{position:fixed;left:0;right:0;bottom:calc(max(env(safe-area-inset-bottom),0px) + 2.4vmin);z-index:21;margin:0;text-align:center;font-size:14px;font-weight:700;text-shadow:0 1px 3px #000}
 
-/* 待機 */
-.idle{padding:0 20px}
-.nfc{width:min(30vmin,220px);height:auto;margin:0 auto 1.4vmin}
-.nfc path{fill:none;stroke:#fff;stroke-width:9;stroke-linecap:round;animation:wave 1.8s ease-in-out infinite}
-.nfc path:nth-child(2){animation-delay:.25s}.nfc path:nth-child(3){animation-delay:.5s}.nfc path:nth-child(4){animation-delay:.75s}
-@keyframes wave{0%,100%{opacity:.2}40%{opacity:1}}
-h1{margin:0;font-weight:900;line-height:1.05}
-.idle h1{font-size:clamp(54px,14vmin,150px);letter-spacing:.14em;text-indent:.14em}
-.idle p{margin:4px 0 0;font-size:clamp(14px,3vmin,28px);font-weight:700;letter-spacing:.3em}
-.chips{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:clamp(12px,3vmin,28px) 0 0}
-.chips span{padding:6px 16px;border:2px solid rgba(255,255,255,.55);border-radius:999px;font-size:clamp(13px,2.2vmin,20px);font-weight:900;letter-spacing:.08em}
-.chips i{display:inline-block;width:.7em;height:.7em;margin-right:.5em;border-radius:50%;background:var(--c)}
-#start{margin-top:clamp(14px,3vmin,30px);padding:14px 32px;border:3px solid #fff;border-radius:999px;background:transparent;color:#fff;font:900 clamp(16px,2.8vmin,24px) var(--font);letter-spacing:.1em;cursor:pointer}
-#camMsg{max-width:80vw;margin:12px auto 0;font-size:clamp(13px,2vmin,17px);font-weight:700}
-
-/* 結果 */
-.res{display:none;width:100%;padding:clamp(14px,3.4vmin,40px);grid-template-columns:1.05fr 1fr;gap:clamp(14px,3vmin,34px);align-items:center;text-align:left}
-body:not([data-state="idle"]) .idle{display:none}
-body:not([data-state="idle"]) .res{display:grid}
-body[data-state="bad"] .res{grid-template-columns:1fr;text-align:center}
-@media (max-aspect-ratio:1/1){.res{grid-template-columns:1fr;text-align:center}}
-.badge{display:inline-block;padding:.2em .9em;border:3px solid #111;border-radius:999px;background:var(--tc,#fff);color:var(--tfg,#111);font-size:clamp(16px,3.2vmin,30px);font-weight:900;letter-spacing:.1em}
-.res h1{margin:.12em 0 0;font-size:clamp(72px,19vmin,200px)}
-#sub{margin:6px 0 0;font-size:clamp(18px,3.8vmin,36px);font-weight:900;letter-spacing:.16em}
-#who{margin:.5em 0 0;font-size:clamp(22px,5vmin,48px);font-weight:900}
-body[data-state="bad"] .res__r,body[data-state="bad"] .badge{display:none}
-.rows{display:grid;gap:clamp(8px,1.6vmin,14px);margin:0}
-.rows div{display:flex;justify-content:space-between;align-items:baseline;padding:clamp(10px,2vmin,18px) 20px;background:rgba(0,0,0,.14);border-radius:16px}
-.rows dt{font-size:clamp(14px,2.6vmin,24px);font-weight:700;letter-spacing:.12em}
-.rows dd{margin:0;font-size:clamp(22px,4.6vmin,44px);font-weight:900;font-variant-numeric:tabular-nums}
-.steps{display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:clamp(12px,2.6vmin,26px) 0 0;padding:0}
-.steps li{padding:8px 16px;border:3px solid currentColor;border-radius:999px;font-size:clamp(13px,2.3vmin,21px);font-weight:900;opacity:.2;transform:translateY(8px);animation:lit .4s forwards}
-.steps li:nth-child(1){animation-delay:.5s}.steps li:nth-child(2){animation-delay:1.3s}.steps li:nth-child(3){animation-delay:2.1s}
-@keyframes lit{to{opacity:1;transform:none}}
-
-/* 機身下緣 */
-.base{display:flex;align-items:center;gap:14px;color:#8d8d99;font-size:clamp(11px,1.8vmin,15px);font-weight:700;letter-spacing:.14em}
-.led{flex:none;width:clamp(14px,2.6vmin,24px);aspect-ratio:1;border-radius:50%;background:#2b8f4e;box-shadow:0 0 10px #2b8f4e;transition:all .15s}
-body[data-state="ok"] .led{background:#4dff88;box-shadow:0 0 22px #4dff88}
-body[data-state="bad"] .led{background:#ff4b3a;box-shadow:0 0 22px #ff4b3a}
-.grill{flex:1;height:clamp(14px,2.6vmin,24px);opacity:.65;background:radial-gradient(circle,#000 30%,transparent 32%) 0 0/9px 9px}
-#cam{height:clamp(52px,9vmin,84px);aspect-ratio:4/3;object-fit:cover;border:3px solid #55555f;border-radius:10px;background:#000}
-#test{position:fixed;left:var(--u);bottom:calc(var(--u) * 4);z-index:9;display:flex;flex-wrap:wrap;gap:8px}
-#test button{padding:8px 12px;border:2px solid #fff;border-radius:10px;background:rgba(0,0,0,.55);color:#fff;font:700 14px var(--font)}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.steps li{opacity:1;transform:none}}
+/* 掃描用鏡頭：預設藏起來；網址加 ?cam=1 可顯示小預覽方便對準 */
+#cam{position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none}
+body.showcam #cam{left:auto;top:auto;right:2vmin;bottom:2vmin;width:140px;height:105px;opacity:1;object-fit:cover;border:3px solid #fff;border-radius:10px;z-index:10}
+#test{position:fixed;left:2vmin;bottom:2vmin;z-index:10;display:flex;flex-wrap:wrap;gap:8px}
+#test button{padding:8px 12px;border:2px solid #fff;border-radius:10px;background:rgba(0,0,0,.65);color:#fff;font:700 14px var(--font)}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js" async></script>
 </head>
-<body data-state="idle" data-mode="board">
-<div class="device">
-  <header class="top">
-    <div class="route"><small>路線</small><b id="route"></b></div>
-    <div class="dest"><b id="dest"></b><small>ALONG 181 ・ 示意驗票機</small></div>
-    <button class="mode" id="mode"></button>
-    <div class="clock"><b id="clk"></b><small id="dt"></small></div>
-  </header>
+<body data-state="idle">
 
-  <main class="lcd">
-    <section class="idle">
-      <svg class="nfc" viewBox="0 0 120 120" aria-hidden="true">
-        <path d="M30 40Q42 60 30 80"/><path d="M48 30Q70 60 48 90"/><path d="M66 20Q98 60 66 100"/><path d="M84 10Q126 60 84 110"/>
-      </svg>
-      <h1 id="idleTitle"></h1>
-      <p id="idleSub"></p>
-      <div class="chips" id="chips"></div>
-      <button id="start">開始（啟動鏡頭與聲音）</button>
-      <p id="camMsg"></p>
-    </section>
-
-    <section class="res">
-      <div class="res__l">
-        <span class="badge" id="badge"></span>
-        <h1 id="title"></h1>
-        <p id="sub"></p>
-        <p id="who"></p>
-      </div>
-      <div class="res__r">
-        <dl class="rows">
-          <div><dt>票種</dt><dd id="rType"></dd></div>
-          <div><dt id="rFareLbl">扣款</dt><dd id="rFare"></dd></div>
-          <div><dt>餘額</dt><dd id="rBal"></dd></div>
-        </dl>
-        <ol class="steps"><li id="s1"></li><li id="s2"></li><li id="s3"></li></ol>
-      </div>
-    </section>
-  </main>
-
-  <footer class="base">
-    <span class="led"></span><span class="grill"></span><video id="cam" playsinline muted hidden></video>
-  </footer>
+<div class="frame">
+  <div class="lcd">
+    <div class="top"><span id="stop"></span><span id="tag"></span></div>
+    <div class="mid"><div id="l1"></div><div id="l2"></div><div id="l3"></div></div>
+    <div class="bot"><span id="d1"></span><span id="d2"></span><span id="d3"></span></div>
+  </div>
 </div>
+
+<div class="cover" id="cover">
+  <button id="start">開始</button>
+  <p>點一下，啟動鏡頭與聲音</p>
+</div>
+<p id="camMsg"></p>
+<video id="cam" playsinline muted></video>
 <canvas id="cv" hidden></canvas>
 <div id="test" hidden></div>
 
 <script>
 /* ========== 只需要修改這一區 ========== */
 const CONFIG = {
-  // 緊急頁面網址開頭（三款卡片放在同一個網站底下）。QR code 內容以它開頭才算有效卡；留空＝任何網址都有效
+  // 緊急頁面網址開頭（四個檔案放在同一個網站底下）。QR code 內容以它開頭才算有效卡；留空＝任何網址都有效
   validPrefix: "",
-  route: "181",
-  dest: "往 展示站",
-  startBalance: 200,      // 每張卡的起始餘額（示意）
-  holdMs: 5000,           // 結果畫面停留時間（毫秒）
-  // 三種卡：網址裡含有 match 就判定為該種卡（預設用檔名；若三款放在不同資料夾，可改成 "/student/" 之類）
+  // 螢幕左上角的站名：每次開啟會隨機挑一站，之後每隔一段時間再隨機換一站（不會連續兩次相同）
+  stops: [
+    "苑裡站",
+    "客庄",
+    "蘢德家商(甜心二十四路)",
+    "南房里",
+    "福德港",
+    "後壁寮",
+    "船頭埔",
+    "陳厝（順帆路)",
+    "羅厝前",
+    "西岐",
+    "西岐里 9 鄰",
+    "西岐里10 鄰",
+    "南西岐",
+    "苗圃",
+    "長壽會館",
+    "建興",
+    "李厝前",
+    "十甲",
+    "梁厝",
+    "育樂路",
+    "頭張（臨江路)",
+    "石頭厝",
+    "鄭厝",
+    "龍泉里",
+    "南龍泉賴厝",
+    "四塊寮",
+    "樹仔腳（臨江路）",
+    "孟春",
+    "建興入口",
+    "日南車站",
+    "日南國中",
+    "大安溪",
+    "鐵砧山（中山路）",
+    "頂店",
+    "永信藥局頂店工廠",
+    "大同醫院",
+    "大甲郵局",
+    "大甲車站（中山路）",
+    "大甲",
+    "南陽里(中山路)",
+    "大甲高中(中山路)",
+    "議和里",
+    "順天國小",
+    "光田醫院(大甲院區)",
+    "大甲體育場",
+    "李綜合醫院",
+    "大甲區公所"
+  ],
+  stopEveryMs: 30000,               // 幾毫秒換一次站；設成 0 就只在開啟時隨機一次
+  banner: "敬老卡,學生卡,移工卡",    // 螢幕中間綠色那一行
+  deviceId: "ALONG181",
+  startBalance: 200,                // 每張卡的起始餘額（示意）
+  holdMs: 4000,                     // 結果畫面停留時間（毫秒）
+  // 三種卡：網址裡含有 match 就判定為該種卡（預設用檔名，所以請保留 emergency.html / student.html / migrant.html 這三個檔名）
   // fare 是示意票價，beeps 是嗶聲次數，都可以自己調整
   types: [
-    { key:"elder",   match:"emergency", label:"敬老卡", en:"SENIOR",  fare:8,  beeps:1, color:"#ee7836", fg:"#111", who:"長輩",    step2:"開啟緊急頁面",     step3:"家人收到通知" },
-    { key:"student", match:"student",   label:"學生卡", en:"STUDENT", fare:12, beeps:1, color:"#66bf97", fg:"#111", who:"同學",    step2:"開啟學生安全頁面", step3:"家長收到通知" },
-    { key:"migrant", match:"migrant",   label:"移工卡", en:"MIGRANT", fare:15, beeps:1, color:"#615ea8", fg:"#fff", who:"Welcome", step2:"開啟求助頁面",     step3:"雇主收到通知", lang:"en" }
+    { key:"elder",   match:"emergency", label:"敬老卡", fare:8,  beeps:1, who:"長輩" },
+    { key:"student", match:"student",   label:"學生卡", fare:12, beeps:1, who:"同學" },
+    { key:"migrant", match:"migrant",   label:"移工卡", fare:15, beeps:1, who:"Welcome", lang:"en" }
   ],
   // 給 USB 讀卡機用：卡號（UID，大寫）對應卡種與姓名。無效卡畫面會顯示讀到的卡號，可直接抄進來
   cards: {
@@ -160,8 +144,9 @@ const CONFIG = {
 
 const $ = id => document.getElementById(id);
 const GREET = { zh:["歡迎搭乘","謝謝搭乘"], en:["Welcome aboard","Thank you"], id:["Selamat datang","Terima kasih"], th:["ยินดีต้อนรับ","ขอบคุณ"], vi:["Chào mừng","Cảm ơn"] };
-let busy = false, ac = null, mode = "board";
+let busy = false, ac = null, mode = "board", timer = null;
 const balances = {};
+const params = new URLSearchParams(location.search);
 
 // ---- 聲音 ----
 function tone(freq, at, dur) {
@@ -184,46 +169,38 @@ function beep(n, ok) {
   else { tone(600, 0, 0.25); tone(600, 0.38, 0.25); }
 }
 
-// ---- 畫面 ----
-const setMode = m => { mode = m; document.body.dataset.mode = m; $("mode").textContent = m === "board" ? "上車刷卡 ▸" : "下車刷卡 ▸"; };
+// ---- 螢幕 ----
+function lcd(tag, l1, l2, l3) {
+  $("tag").textContent = tag; $("l1").textContent = l1; $("l2").textContent = l2; $("l3").textContent = l3 || "";
+  $("l1").className = l1.length > 9 ? "long" : "";
+}
+function idleView() {
+  document.body.dataset.state = "idle"; busy = false;
+  lcd("驗卡中", "上下車請刷卡", CONFIG.banner, "");
+}
 function tick() {
   const d = new Date();
-  $("clk").textContent = d.toLocaleTimeString("zh-TW", { hour12: false });
-  $("dt").textContent = d.toLocaleDateString("zh-TW", { month: "2-digit", day: "2-digit", weekday: "short" });
+  $("d1").textContent = d.toLocaleDateString("zh-TW", { year: "numeric", month: "2-digit", day: "2-digit" });
+  $("d3").textContent = d.toLocaleTimeString("zh-TW", { hour12: false, hour: "2-digit", minute: "2-digit" });
 }
-function backToIdle() { document.body.dataset.state = "idle"; busy = false; }
-
 function showOk(card) {
   busy = true;
-  const ty = card.type, board = mode === "board";
-  const fare = board ? ty.fare : 0;
+  const ty = card.type, board = mode === "board", fare = board ? ty.fare : 0;
   let bal = balances[card.key] ?? CONFIG.startBalance;
   if (bal < fare) bal = CONFIG.startBalance;          // 示意：餘額不足時自動加值
   bal -= fare; balances[card.key] = bal;
   const g = (GREET[card.lang] || GREET.zh)[board ? 0 : 1];
-  document.body.style.setProperty("--tc", ty.color);
-  document.body.style.setProperty("--tfg", ty.fg);
   document.body.dataset.state = "ok";
-  $("badge").textContent = ty.label + " " + ty.en;
-  $("title").textContent = "嗶！";
-  $("sub").textContent = g;
-  $("who").textContent = card.name;
-  $("rType").textContent = ty.label;
-  $("rFareLbl").textContent = board ? "扣款" : "下車";
-  $("rFare").textContent = board ? "NT$ " + fare : "已刷卡";
-  $("rBal").textContent = "NT$ " + bal;
-  $("s1").textContent = "① 卡片感應"; $("s2").textContent = "② " + ty.step2; $("s3").textContent = "③ " + ty.step3;
+  lcd("成功", g, board ? `扣款 NT$ ${fare}　餘額 NT$ ${bal}` : `下車刷卡完成　餘額 NT$ ${bal}`, `${ty.label}　${card.name}`);
   beep(ty.beeps || 1, true);
-  setTimeout(backToIdle, CONFIG.holdMs);
+  clearTimeout(timer); timer = setTimeout(idleView, CONFIG.holdMs);
 }
 function showBad(detail) {
   busy = true;
   document.body.dataset.state = "bad";
-  $("title").textContent = "無效卡";
-  $("sub").textContent = "INVALID CARD";
-  $("who").textContent = detail || "";
+  lcd("失敗", "無效卡", "INVALID CARD", detail || "");
   beep(2, false);
-  setTimeout(backToIdle, CONFIG.holdMs);
+  clearTimeout(timer); timer = setTimeout(idleView, CONFIG.holdMs);
 }
 
 // ---- 判斷卡片：網址（QR code）或卡號（USB 讀卡機）----
@@ -257,7 +234,7 @@ async function startCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
     const cam = $("cam"), cv = $("cv"), ctx = cv.getContext("2d", { willReadFrequently: true });
-    cam.srcObject = stream; await cam.play(); cam.hidden = false;
+    cam.srcObject = stream; await cam.play();
     const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
     setInterval(async () => {
       if (busy || cam.readyState < 2) return;
@@ -278,14 +255,20 @@ async function startCamera() {
 }
 
 // ---- 初始化 ----
-$("route").textContent = CONFIG.route;
-$("dest").textContent = CONFIG.dest;
-$("idleTitle").textContent = "請刷卡";
-$("idleSub").textContent = "TAP YOUR CARD";
-$("chips").innerHTML = CONFIG.types.map(t => `<span style="--c:${t.color}"><i></i>${t.label}</span>`).join("");
-setMode("board"); tick(); setInterval(tick, 1000);
-$("mode").addEventListener("click", () => setMode(mode === "board" ? "alight" : "board"));
-$("start").addEventListener("click", () => { unlockAudio(); $("start").hidden = true; $("start").blur(); startCamera(); });
+let stopIdx = -1;
+function nextStop() {
+  const n = CONFIG.stops.length;
+  let i = 0;
+  if (n > 1) do { i = Math.floor(Math.random() * n); } while (i === stopIdx);
+  stopIdx = i;
+  $("stop").textContent = CONFIG.stops[i];
+}
+nextStop();
+if (CONFIG.stopEveryMs > 0) setInterval(nextStop, CONFIG.stopEveryMs);
+$("d2").textContent = CONFIG.deviceId;
+if (params.get("cam")) document.body.classList.add("showcam");
+tick(); setInterval(tick, 1000); idleView();
+$("start").addEventListener("click", () => { unlockAudio(); $("cover").hidden = true; startCamera(); });
 
 // USB 讀卡機（鍵盤模擬型）：快速輸入一串字再按 Enter
 let buf = "", last = 0;
@@ -297,14 +280,16 @@ addEventListener("keydown", e => {
   else if (e.key.length === 1) buf += e.key;
 });
 
-// 測試鈕：網址後面加 ?test=1 才會出現
-if (new URLSearchParams(location.search).get("test")) {
+// 測試鈕：網址後面加 ?test=1 才會出現（另外加 ?cam=1 可顯示鏡頭小預覽）
+if (params.get("test")) {
   $("test").hidden = false;
-  $("test").innerHTML = CONFIG.types.map(t => `<button data-t="${t.key}">測試：${t.label}</button>`).join("") + `<button data-t="bad">測試：無效卡</button>`;
+  $("test").innerHTML = CONFIG.types.map(t => `<button data-t="${t.key}">測試：${t.label}</button>`).join("") +
+    `<button data-t="bad">測試：無效卡</button><button data-t="mode">切換上車／下車</button>`;
   $("test").addEventListener("click", e => {
     const k = e.target.dataset.t; if (!k) return;
-    unlockAudio();
-    if (k === "bad") handle("99999");
+    unlockAudio(); $("cover").hidden = true;
+    if (k === "mode") { mode = mode === "board" ? "alight" : "board"; $("camMsg").textContent = mode === "board" ? "上車" : "下車"; setTimeout(() => $("camMsg").textContent = "", 1200); }
+    else if (k === "bad") handle("99999");
     else { const ty = CONFIG.types.find(x => x.key === k); handle("https://example.com/" + ty.match + ".html" + (k === "migrant" ? "?lang=id" : "")); }
   });
 }
