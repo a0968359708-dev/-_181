@@ -45,7 +45,6 @@ body.showcam #cam{left:auto;top:auto;right:2vmin;bottom:2vmin;width:140px;height
 #test{position:fixed;left:2vmin;bottom:2vmin;z-index:10;display:flex;flex-wrap:wrap;gap:8px}
 #test button{padding:8px 12px;border:2px solid #fff;border-radius:10px;background:rgba(0,0,0,.65);color:#fff;font:700 14px var(--font)}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js" async></script>
 </head>
 <body data-state="idle">
 
@@ -229,13 +228,47 @@ function handle(raw) {
   }
 }
 
+// ---- 掃碼元件（jsQR）載入：依序嘗試 本機檔案 → jsDelivr → unpkg → cdnjs ----
+// 想完全離線使用：把 jsQR.min.js 下載後，放在跟 reader.html 同一個資料夾，就會優先用它
+const JSQR_SOURCES = [
+  "jsQR.min.js",
+  "https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js",
+  "https://unpkg.com/jsqr@1.4.0/dist/jsQR.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"
+];
+let jsqrLoading = null;
+function loadJsQR() {
+  if (window.jsQR) return Promise.resolve(true);
+  if (jsqrLoading) return jsqrLoading;
+  jsqrLoading = new Promise(resolve => {
+    let i = 0;
+    const next = () => {
+      if (window.jsQR) return resolve(true);
+      if (i >= JSQR_SOURCES.length) return resolve(false);
+      const el = document.createElement("script");
+      el.src = JSQR_SOURCES[i++];
+      el.onload = () => (window.jsQR ? resolve(true) : next());
+      el.onerror = next;
+      document.head.appendChild(el);
+    };
+    next();
+  });
+  return jsqrLoading;
+}
+const hasNative = "BarcodeDetector" in window;
+if (!hasNative) loadJsQR();                    // 沒有內建 QR 辨識的瀏覽器（例如 iPad Safari）先在背景載入
+
 // ---- 鏡頭掃 QR code ----
 async function startCamera() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
     const cam = $("cam"), cv = $("cv"), ctx = cv.getContext("2d", { willReadFrequently: true });
     cam.srcObject = stream; await cam.play();
-    const bd = ("BarcodeDetector" in window) ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
+    const bd = hasNative ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
+    if (!bd && !(await loadJsQR())) {
+      $("camMsg").textContent = "掃碼元件載入失敗：請確認平板有連上網路，或把 jsQR.min.js 放在跟 reader.html 同一個資料夾。";
+      return;
+    }
     setInterval(async () => {
       if (busy || cam.readyState < 2) return;
       try {
@@ -248,7 +281,6 @@ async function startCamera() {
         }
       } catch (e) {}
     }, 150);
-    if (!bd) setTimeout(() => { if (!window.jsQR) $("camMsg").textContent = "掃碼元件沒有載入成功，請確認網路連線後重新整理。"; }, 3000);
   } catch (e) {
     $("camMsg").textContent = "無法開啟鏡頭（需要 HTTPS 並允許相機）。仍可使用 USB 讀卡機。";
   }
