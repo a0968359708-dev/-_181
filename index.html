@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>驗票機（示意）</title>
 <style>
-:root{--font:"Noto Sans TC","PingFang TC","Microsoft JhengHei","Helvetica Neue",Arial,sans-serif}
+:root{--font:Arial,"Noto Sans TC","PingFang TC","Microsoft JhengHei","Heiti TC","Noto Sans Thai","Thonburi","Leelawadee UI",sans-serif}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;overflow:hidden;color:#fff;font-family:var(--font);background:#1f7ae0;transition:background .15s;
@@ -121,8 +121,9 @@ const CONFIG = {
     "大甲區公所"
   ],
   stopEveryMs: 30000,               // 幾毫秒換一次站；設成 0 就只在開啟時隨機一次
-  banner: "敬老卡,學生卡,移工卡",    // 螢幕中間綠色那一行
+  banner: "",                       // 待機時螢幕中間綠色那一行（留空＝不顯示；想顯示就填文字，例如 "敬老卡,學生卡,移工卡"）
   deviceId: "ALONG181",
+  camera: "front",                  // 用哪顆鏡頭掃 QR code："front"＝前面（平板螢幕朝向乘客）、"rear"＝背面；網址加 ?camera=rear 也能臨時切換
   startBalance: 200,                // 每張卡的起始餘額（示意）
   holdMs: 4000,                     // 結果畫面停留時間（毫秒）
   // 三種卡：網址裡含有 match 就判定為該種卡（預設用檔名，所以請保留 emergency.html / student.html / migrant.html 這三個檔名）
@@ -148,6 +149,29 @@ const balances = {};
 const params = new URLSearchParams(location.search);
 
 // ---- 聲音 ----
+// 主要用 <audio> 播放程式即時產生的嗶聲（iPad 靜音開關不會擋，開了鏡頭也不會被切掉）；播不出來時才改用 WebAudio
+let player = null;
+const wavCache = {};
+function wavUrl(segs) {                       // segs: [[頻率Hz, 秒數], ...]，頻率 0 代表靜音
+  const sr = 22050; let n = 0;
+  segs.forEach(g => { n += Math.floor(sr * g[1]); });
+  const buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); w(8, "WAVE"); w(12, "fmt ");
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  w(36, "data"); v.setUint32(40, n * 2, true);
+  let o = 44;
+  segs.forEach(g => {
+    const f = g[0], m = Math.floor(sr * g[1]);
+    for (let i = 0; i < m; i++) {
+      let x = 0;
+      if (f) { x = (Math.sin(2 * Math.PI * f * i / sr) > 0 ? 1 : -1) * 0.35; x *= Math.min(1, i / (sr * 0.005), (m - i) / (sr * 0.01)); }
+      v.setInt16(o, x * 32767, true); o += 2;
+    }
+  });
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
 function tone(freq, at, dur) {
   const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime + at;
   o.type = "square"; o.frequency.value = freq;
@@ -157,15 +181,28 @@ function tone(freq, at, dur) {
   o.connect(g); g.connect(ac.destination);
   o.start(t); o.stop(t + dur + 0.02);
 }
-function unlockAudio() {
+function unlockAudio() {                      // 必須在使用者點擊時呼叫一次（「開始」按鈕、測試鈕）
   if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   if (ac && ac.state === "suspended") ac.resume();
+  if (!player) player = new Audio();
+  try { player.src = wavUrl([[0, 0.05]]); const p = player.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {}
 }
-function beep(n, ok) {
-  unlockAudio();
+function beepWebAudio(n, ok) {
   if (!ac) return;
+  if (ac.state === "suspended") ac.resume();
   if (ok) for (let i = 0; i < n; i++) tone(1900, i * 0.26, 0.17);
   else { tone(600, 0, 0.25); tone(600, 0.38, 0.25); }
+}
+function beep(n, ok) {
+  if (!player) { beepWebAudio(n, ok); return; }
+  const key = ok ? "ok" + n : "bad";
+  const segs = ok ? Array.from({ length: n }, () => [[1900, 0.17], [0, 0.09]]).flat() : [[600, 0.25], [0, 0.13], [600, 0.25]];
+  try {
+    wavCache[key] = wavCache[key] || wavUrl(segs);
+    player.src = wavCache[key]; player.currentTime = 0; player.volume = 1;
+    const p = player.play();
+    if (p && p.catch) p.catch(() => beepWebAudio(n, ok));
+  } catch (e) { beepWebAudio(n, ok); }
 }
 
 // ---- 螢幕 ----
@@ -261,7 +298,7 @@ if (!hasNative) loadJsQR();                    // 沒有內建 QR 辨識的瀏�
 // ---- 鏡頭掃 QR code ----
 async function startCamera() {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: (params.get("camera") || CONFIG.camera) === "front" ? "user" : "environment" } }, audio: false });
     const cam = $("cam"), cv = $("cv"), ctx = cv.getContext("2d", { willReadFrequently: true });
     cam.srcObject = stream; await cam.play();
     const bd = hasNative ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
