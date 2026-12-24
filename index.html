@@ -298,7 +298,7 @@ if (!hasNative) loadJsQR();                    // 沒有內建 QR 辨識的瀏�
 // ---- 鏡頭掃 QR code ----
 async function startCamera() {
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: (params.get("camera") || CONFIG.camera) === "front" ? "user" : "environment" } }, audio: false });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: (params.get("camera") || CONFIG.camera) === "front" ? "user" : "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
     const cam = $("cam"), cv = $("cv"), ctx = cv.getContext("2d", { willReadFrequently: true });
     cam.srcObject = stream; await cam.play();
     const bd = hasNative ? new BarcodeDetector({ formats: ["qr_code"] }) : null;
@@ -311,13 +311,13 @@ async function startCamera() {
       try {
         if (bd) { const r = await bd.detect(cam); if (r.length) handle(r[0].rawValue); }
         else if (window.jsQR) {
-          const w = Math.min(640, cam.videoWidth), h = Math.round(w * cam.videoHeight / cam.videoWidth);
+          const w = Math.min(1280, cam.videoWidth), h = Math.round(w * cam.videoHeight / cam.videoWidth);
           cv.width = w; cv.height = h; ctx.drawImage(cam, 0, 0, w, h);
           const c = jsQR(ctx.getImageData(0, 0, w, h).data, w, h);
           if (c) handle(c.data);
         }
       } catch (e) {}
-    }, 150);
+    }, 250);
   } catch (e) {
     $("camMsg").textContent = "無法開啟鏡頭（需要 HTTPS 並允許相機）。仍可使用 USB 讀卡機。";
   }
